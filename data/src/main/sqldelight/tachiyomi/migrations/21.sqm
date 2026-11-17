@@ -1,3 +1,17 @@
+-- Genres were joined with ", ", which a genre can contain
+UPDATE manga
+SET remote_genre = (
+    WITH RECURSIVE split(genre, rest) AS (
+        SELECT NULL, manga.remote_genre || ', '
+        UNION ALL
+        SELECT substr(rest, 1, instr(rest, ', ') - 1), substr(rest, instr(rest, ', ') + 2)
+        FROM split
+        WHERE rest != ''
+    )
+    SELECT json_group_array(genre) FROM split WHERE genre != ''
+)
+WHERE remote_genre IS NOT NULL;
+
 -- tachiyomix 1.7 details. SQLite can't add a NOT NULL column without a default, so the tables are rebuilt as in
 -- migration 19, and every view reads them, so the views are dropped and recreated below
 
@@ -49,7 +63,7 @@ SELECT
     remote_status, remote_cover, remote_update_strategy, remote_memo, user_favorite_at, user_notes,
     user_reader_flags, user_chapter_flags, state_chapter_last_update, state_chapter_next_update,
     state_chapter_fetch_interval, state_cover_last_modified, state_initialized,
-    ''
+    '[]'
 FROM manga_temp;
 
 DROP TABLE manga_temp;

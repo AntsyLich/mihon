@@ -41,7 +41,10 @@ interface SManga : Serializable {
 
     var description: String?
 
+    @Deprecated("Provide SManga.genres instead")
     var genre: String?
+
+    var genres: List<String>
 
     /**
      * Preferred reading mode provided by the source, or the majority from the source.
@@ -53,8 +56,6 @@ interface SManga : Serializable {
     var readingMode: ReadingMode?
 
     var update_strategy: UpdateStrategy
-
-    var initialized: Boolean
 
     /**
      * Extra metadata associated with the manga.
@@ -69,11 +70,9 @@ interface SManga : Serializable {
      */
     var memo: JsonObject
 
-    fun getGenres(): List<String>? {
-        if (genre.isNullOrBlank()) return null
-        return genre?.split(", ")?.map { it.trim() }?.filterNot { it.isBlank() }?.distinct()
-    }
+    var initialized: Boolean
 
+    @Suppress("DEPRECATION")
     fun copy() = create().also {
         it.url = url
         it.title = title
@@ -82,6 +81,7 @@ interface SManga : Serializable {
         it.author = author
         it.description = description
         it.genre = genre
+        it.genres = genres
         it.status = status
         it.thumbnail_url = thumbnail_url
         it.banner = banner

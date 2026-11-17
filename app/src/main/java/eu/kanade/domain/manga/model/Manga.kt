@@ -36,6 +36,7 @@ fun Manga.chaptersFiltered(downloadedOnly: Boolean): Boolean {
         bookmarkedFilter != TriState.DISABLED
 }
 
+@Suppress("DEPRECATION")
 fun Manga.toSManga(): SManga = SManga.create().also {
     it.url = url
     it.title = title
@@ -43,7 +44,7 @@ fun Manga.toSManga(): SManga = SManga.create().also {
     it.artist = artist
     it.author = author
     it.description = description
-    it.genre = genre.orEmpty().joinToString()
+    it.genres = genre.orEmpty()
     it.status = status.toInt()
     it.thumbnail_url = thumbnailUrl
     it.banner = banner
