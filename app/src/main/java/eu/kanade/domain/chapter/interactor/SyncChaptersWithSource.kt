@@ -85,11 +85,11 @@ class SyncChaptersWithSource(
         var maxSeenUploadDate: Instant? = null
 
         // Update metadata from source if necessary.
+        @Suppress("DEPRECATION")
         val preparedChapters = if (source is HttpSource) {
             val sManga = manga.toSManga()
             sourceChapters.map { chapter ->
                 val sChapter = chapter.toSChapter()
-                @Suppress("DEPRECATION")
                 source.prepareNewChapter(sChapter, sManga)
                 chapter.copyFromSChapter(sChapter)
             }
@@ -142,7 +142,7 @@ class SyncChaptersWithSource(
                             name = chapter.name,
                             volume = chapter.volume,
                             number = chapter.number,
-                            scanlator = chapter.scanlator,
+                            scanlators = chapter.scanlators,
                             note = chapter.note,
                             sourceOrder = chapter.sourceOrder,
                             dateUpload = chapter.dateUpload,
@@ -234,11 +234,12 @@ class SyncChaptersWithSource(
         )
 
         val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
+        fun Chapter.isExcluded() = scanlators.isNotEmpty() && scanlators.all { it in excludedScanlators }
 
         // A first fetch lists the back catalogue, and chapters coming back under a deleted number were out already
         val foundRelease = dbChapters.isNotEmpty() &&
             toAdd.any { chapter ->
-                chapter.scanlator !in excludedScanlators &&
+                !chapter.isExcluded() &&
                     !(chapter.isRecognizedNumber && chapter.chapterNumber in deletedChapterNumbers)
             }
 
@@ -246,6 +247,6 @@ class SyncChaptersWithSource(
         // Note that last_update actually represents last time the chapter list changed at all
         updateManga.awaitUpdateFetchIntervalAndLastUpdate(manga, timeZone, now, fetchWindow, foundRelease)
 
-        return added.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
+        return added.filterNot { it.url in changedOrDuplicateReadUrls || it.isExcluded() }
     }
 }

@@ -128,11 +128,15 @@ SELECT
     (
         SELECT count(*)
         FROM chapter C
-        LEFT JOIN excluded_scanlator ES
-        ON C.manga_id = ES.manga_id
-        AND C.remote_scanlator = ES.scanlator
         WHERE C.manga_id = M.id
-        AND ES.scanlator IS NULL
+        AND NOT EXISTS (
+            SELECT count(*)
+            FROM chapter EC
+            JOIN excluded_scanlator ES ON ES.manga_id = EC.manga_id
+            JOIN json_each(EC.remote_scanlators) S ON S.value = ES.scanlator
+            WHERE EC.id = C.id
+            HAVING count(*) = json_array_length(EC.remote_scanlators)
+        )
     ) AS chapter_count
 FROM manga M
 WHERE M.user_favorite_at IS NOT NULL
