@@ -16,6 +16,7 @@ fun SManga.toDomainManga(sourceId: Long): Manga {
         status = status.toLong(),
         thumbnailUrl = thumbnail_url,
         banner = banner,
+        language = language?.lowercase(),
         preferredReadingMode = readingMode?.toDomain(),
         updateStrategy = update_strategy,
         initialized = initialized,
