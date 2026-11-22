@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
@@ -70,17 +72,19 @@ class UpdateMangaFromRemote(
                 fetchDetails = fetchDetails,
                 fetchChapters = fetchChapters,
             )
-            val remoteManga = update.manga
-            val language = (remoteManga.language?.takeIf { it.isNotEmpty() } ?: source.language).lowercase()
-            awaitUpdateFromSource(manga, remoteManga, language, manualFetch)
-            val newChapters = syncChaptersWithSource.await(
-                rawSourceChapters = update.chapters,
-                // So chapters without a language take the one just stored
-                manga = manga.copy(language = language),
-                source = source,
-                manualFetch = manualFetch,
-                fetchWindow = fetchWindow,
-            )
+            val newChapters = coroutineScope {
+                val sourceChapters = async { update.chapters() }
+                val remoteManga = update.manga()
+                val language = (remoteManga.language?.takeIf { it.isNotEmpty() } ?: source.language).lowercase()
+                awaitUpdateFromSource(manga, remoteManga, language, manualFetch)
+                syncChaptersWithSource.await(
+                    rawSourceChapters = sourceChapters.await(),
+                    manga = manga.copy(language = language),
+                    source = source,
+                    manualFetch = manualFetch,
+                    fetchWindow = fetchWindow,
+                )
+            }
             val updatedManga = mangaRepository.getMangaById(manga.id)
 
             Result.success(RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters))
