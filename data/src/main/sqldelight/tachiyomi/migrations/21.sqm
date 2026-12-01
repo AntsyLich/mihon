@@ -115,10 +115,12 @@ CREATE TABLE chapter(
     remote_content_access INTEGER NOT NULL,
     remote_unlock_at INTEGER,
     remote_note TEXT,
+    remote_thumbnail TEXT,
     user_read INTEGER NOT NULL,
     user_bookmark INTEGER NOT NULL,
     user_last_page_read INTEGER NOT NULL,
     state_date_fetch INTEGER NOT NULL,
+    state_thumbnail_last_modified INTEGER,
     UNIQUE(manga_id, remote_url),
     FOREIGN KEY(manga_id) REFERENCES manga (id)
     ON DELETE CASCADE
