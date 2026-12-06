@@ -3,6 +3,7 @@ package tachiyomi.data.manga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import kotlinx.serialization.json.JsonObject
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRating
@@ -28,6 +29,7 @@ object MangaMapper {
         remoteAltTitles: List<String>,
         remoteBanner: String?,
         remoteLanguage: String?,
+        remoteContentRating: ContentRating?,
         remoteRating: MangaRating?,
         remoteReadingMode: Long?,
         remoteOriginalLanguage: String?,
@@ -64,6 +66,7 @@ object MangaMapper {
         banner = remoteBanner,
         language = remoteLanguage,
         originalLanguage = remoteOriginalLanguage,
+        contentRating = remoteContentRating,
         rating = remoteRating,
         preferredReadingMode = remoteReadingMode?.toInt()?.let(PreferredReadingMode::fromCode),
         externalLinks = remoteExternalLinks,
@@ -90,6 +93,7 @@ object MangaMapper {
         remoteAltTitles: List<String>,
         remoteBanner: String?,
         remoteLanguage: String?,
+        remoteContentRating: ContentRating?,
         remoteRating: MangaRating?,
         remoteReadingMode: Long?,
         remoteOriginalLanguage: String?,
@@ -128,6 +132,7 @@ object MangaMapper {
             remoteAltTitles = remoteAltTitles,
             remoteBanner = remoteBanner,
             remoteLanguage = remoteLanguage,
+            remoteContentRating = remoteContentRating,
             remoteRating = remoteRating,
             remoteReadingMode = remoteReadingMode,
             remoteOriginalLanguage = remoteOriginalLanguage,
@@ -168,6 +173,7 @@ object MangaMapper {
         remoteAltTitles: List<String>,
         remoteBanner: String?,
         remoteLanguage: String?,
+        remoteContentRating: ContentRating?,
         remoteRating: MangaRating?,
         remoteReadingMode: Long?,
         remoteOriginalLanguage: String?,
@@ -200,6 +206,7 @@ object MangaMapper {
             remoteAltTitles = remoteAltTitles,
             remoteBanner = remoteBanner,
             remoteLanguage = remoteLanguage,
+            remoteContentRating = remoteContentRating,
             remoteRating = remoteRating,
             remoteReadingMode = remoteReadingMode,
             remoteOriginalLanguage = remoteOriginalLanguage,
