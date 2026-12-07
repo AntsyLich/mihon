@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.music.SavedMusic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -105,9 +106,17 @@ class ChapterLoader(
                 xml,
             )
             source is LocalSource -> source.getFormat(chapter.chapter.toSChapter()).let { format ->
+                val hasMusic = dbChapter.hasMusic
                 when (format) {
-                    is Format.Directory -> DirectoryPageLoader(format.file)
-                    is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
+                    is Format.Directory -> {
+                        val music = if (hasMusic) SavedMusic.fromDirectory(context, xml, format.file) else null
+                        DirectoryPageLoader(format.file, music)
+                    }
+                    is Format.Archive -> {
+                        val reader = format.file.archiveReader(context)
+                        val music = if (hasMusic) SavedMusic.fromArchive(context, xml, format.file, reader) else null
+                        ArchivePageLoader(reader, music)
+                    }
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }

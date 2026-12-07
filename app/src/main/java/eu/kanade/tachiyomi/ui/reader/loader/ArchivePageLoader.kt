@@ -12,7 +12,7 @@ import tachiyomi.core.common.util.system.ImageUtil
  */
 internal class ArchivePageLoader(
     private val reader: ArchiveReader,
-    override val music: SavedMusic? = null,
+    override val music: SavedMusic?,
 ) : PageLoader() {
     override var isLocal: Boolean = true
 
