@@ -40,4 +40,19 @@ class MusicCueTest {
         musicCueAt(listOf("a"), 1) shouldBe null
         musicCueAt(emptyList(), 0) shouldBe null
     }
+
+    @Test
+    fun `the next track is the first other url after the page`() {
+        val urls = listOf("a", "a", null, "a", "b", "c")
+
+        nextMusicUrl(urls, 0) shouldBe "b"
+        nextMusicUrl(urls, 2) shouldBe "a"
+        nextMusicUrl(urls, 4) shouldBe "c"
+        nextMusicUrl(urls, 5) shouldBe null
+    }
+
+    @Test
+    fun `a chapter without music has no next track`() {
+        nextMusicUrl(listOf(null, null), 0) shouldBe null
+    }
 }

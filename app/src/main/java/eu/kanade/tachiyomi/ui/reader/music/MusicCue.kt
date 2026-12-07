@@ -14,3 +14,11 @@ fun musicCueAt(musicUrls: List<String?>, index: Int): MusicCue? {
     while (firstPage > 0 && musicUrls[firstPage - 1] == url) firstPage--
     return MusicCue(url, firstPage)
 }
+
+/**
+ * The next track after the one of the page at [index], to load ahead, or null when the chapter has none.
+ */
+fun nextMusicUrl(musicUrls: List<String?>, index: Int): String? {
+    val url = musicUrls.getOrNull(index)
+    return musicUrls.drop(index + 1).firstOrNull { it != null && it != url }
+}

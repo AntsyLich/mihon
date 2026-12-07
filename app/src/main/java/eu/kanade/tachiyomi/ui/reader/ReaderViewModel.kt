@@ -211,7 +211,9 @@ class ReaderViewModel(
 
     private var chapterToDownload: Download? = null
 
-    private val music = readerMusicFactory.create(viewModelScope, ::getSource) { setMusicMuted(true) }
+    private val music = readerMusicFactory.create(viewModelScope, ::getSource, ::canLoadAhead) {
+        setMusicMuted(true)
+    }
 
     private var unfilteredChapterList: List<Chapter>? = null
 
