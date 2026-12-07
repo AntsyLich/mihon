@@ -295,6 +295,9 @@ dependencies {
 
     implementation(libs.webgpuviewer)
 
+    // Music playback
+    implementation(libs.bundles.media3)
+
     // UI libraries
     implementation(libs.material)
     implementation(libs.photoView)

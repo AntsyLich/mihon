@@ -18,6 +18,8 @@ fun ReaderTopBar(
     navigateUp: () -> Unit,
     bookmarked: Boolean,
     onToggleBookmarked: () -> Unit,
+    musicMuted: Boolean,
+    onToggleMusicMuted: (() -> Unit)?,
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -49,6 +51,7 @@ fun ReaderTopBar(
                             onClick = onToggleBookmarked,
                         ),
                     )
+                    onToggleMusicMuted?.let { add(musicMuteAction(musicMuted, it)) }
                     onOpenInWebView?.let {
                         add(
                             AppBar.OverflowAction(

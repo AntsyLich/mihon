@@ -437,6 +437,7 @@ class ReaderActivity : BaseActivity() {
 
     override fun onPause() {
         viewModel.saveHistory()
+        viewModel.pauseMusic()
         isAutoScrolling = false
         super.onPause()
     }
@@ -448,6 +449,7 @@ class ReaderActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.restartReadTimer()
+        viewModel.resumeMusic()
         setMenuVisibility(viewModel.state.value.menuVisible)
     }
 
@@ -676,6 +678,8 @@ class ReaderActivity : BaseActivity() {
             onClickTopAppBar = ::openMangaScreen,
             bookmarked = state.bookmarked,
             onToggleBookmarked = viewModel::toggleChapterBookmark,
+            musicMuted = state.musicMuted,
+            onToggleMusicMuted = viewModel::toggleMusicMuted.takeIf { state.showMusicToggle },
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },
