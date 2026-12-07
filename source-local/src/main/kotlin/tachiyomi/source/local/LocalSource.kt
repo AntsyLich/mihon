@@ -27,7 +27,6 @@ import kotlinx.serialization.json.decodeFromStream
 import logcat.LogPriority
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
-import nl.adaptivity.xmlutil.core.AndroidXmlReader
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
@@ -38,6 +37,7 @@ import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.core.metadata.comicinfo.copyFromComicInfo
 import tachiyomi.core.metadata.comicinfo.getComicInfo
+import tachiyomi.core.metadata.comicinfo.parseComicInfo
 import tachiyomi.core.metadata.comicinfo.toScanlators
 import tachiyomi.core.metadata.tachiyomi.MangaDetails
 import tachiyomi.domain.manga.model.Manga
@@ -49,7 +49,6 @@ import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.LocalSourceFileSystem
 import tachiyomi.source.local.metadata.fillMetadata
 import java.io.InputStream
-import java.nio.charset.StandardCharsets
 import kotlin.time.Duration.Companion.days
 import tachiyomi.domain.source.model.Source as DomainSource
 
@@ -254,18 +253,12 @@ class LocalSource(
         }
     }
 
-    private fun parseComicInfo(stream: InputStream): ComicInfo {
-        return AndroidXmlReader(stream, StandardCharsets.UTF_8.name()).use {
-            xml.decodeFromReader<ComicInfo>(it)
-        }
-    }
-
     private fun setMangaDetailsFromComicInfoFile(stream: InputStream, manga: SManga) {
-        manga.copyFromComicInfo(parseComicInfo(stream))
+        manga.copyFromComicInfo(xml.parseComicInfo(stream))
     }
 
     private fun setChapterDetailsFromComicInfoFile(stream: InputStream, chapter: SChapter) {
-        val comicInfo = parseComicInfo(stream)
+        val comicInfo = xml.parseComicInfo(stream)
 
         comicInfo.title?.let { chapter.name = it.value }
         comicInfo.number?.value?.let { chapter.number = it.trim() }

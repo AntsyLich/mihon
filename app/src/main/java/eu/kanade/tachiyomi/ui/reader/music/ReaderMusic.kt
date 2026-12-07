@@ -107,7 +107,7 @@ class ReaderMusic(
             // A track starts only once its page stays, so that flinging past it doesn't sound it
             startCue(SETTLE_DELAY)
         }
-        preloadNextTrack(musicUrls, page.index)
+        preloadNextTrack(page.chapter, musicUrls, page.index)
         return musicUrls.any { it != null }
     }
 
@@ -187,7 +187,8 @@ class ReaderMusic(
      * current track stops either way.
      */
     private fun play(chapterCue: ChapterCue): Boolean {
-        val mediaSource = streamTrack(chapterCue.cue.url)
+        val url = chapterCue.cue.url
+        val mediaSource = chapterCue.chapter.pageLoader?.music?.getMusicSource(url) ?: streamTrack(url)
         if (mediaSource == null) {
             stopTrack()
             return false
@@ -213,11 +214,11 @@ class ReaderMusic(
     /**
      * Has the preload manager load the start of the next track after the page at [index] while this one plays.
      */
-    private fun preloadNextTrack(musicUrls: List<String?>, index: Int) {
+    private fun preloadNextTrack(chapter: ReaderChapter, musicUrls: List<String?>, index: Int) {
         if (musicUrls != preloadMusicUrls) {
             preloadMusicUrls = musicUrls
             preloadUrls = emptySet()
-            addTracksToPreload(musicUrls)
+            addTracksToPreload(chapter, musicUrls)
         }
         val manager = preloadManager ?: return
         val wantedUrls = setOfNotNull(cue?.cue?.url, nextMusicUrl(musicUrls, index))
@@ -229,11 +230,13 @@ class ReaderMusic(
     }
 
     /**
-     * Gives the preload manager the tracks of a chapter, ranked by their first page, replacing the last chapter's.
+     * Gives the preload manager the tracks of [chapter] that stream, ranked by their first page, replacing the last
+     * chapter's.
      */
-    private fun addTracksToPreload(musicUrls: List<String?>) {
+    private fun addTracksToPreload(chapter: ReaderChapter, musicUrls: List<String?>) {
         preloadManager?.reset()
-        val urls = musicUrls.filterNotNull().distinct()
+        val savedMusic = chapter.pageLoader?.music
+        val urls = musicUrls.filterNotNull().distinct().filter { savedMusic?.getMusicSource(it) == null }
         if (urls.isEmpty()) return
         val factory = streamFactory() ?: return
         if (player == null) player = createPlayer()

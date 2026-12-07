@@ -103,5 +103,6 @@ fun getComicInfo(
         year = date?.year?.let { ComicInfo.Year(it) },
         month = date?.month?.number?.let { ComicInfo.Month(it) },
         day = date?.day?.let { ComicInfo.Day(it) },
+        music = null,
     )
 }

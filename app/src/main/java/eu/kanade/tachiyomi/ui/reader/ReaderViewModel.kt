@@ -78,6 +78,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -129,6 +130,7 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    private val xml: XML,
     readerMusicFactory: ReaderMusic.Factory,
 ) : ViewModel() {
 
@@ -373,6 +375,7 @@ class ReaderViewModel(
                     downloadManager,
                     downloadProvider,
                     chapterCache,
+                    xml,
                     appScope,
                     ::canLoadAhead,
                     { it === activeChapter },
