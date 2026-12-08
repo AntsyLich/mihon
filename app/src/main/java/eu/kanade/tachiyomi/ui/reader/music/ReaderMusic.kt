@@ -2,15 +2,10 @@ package eu.kanade.tachiyomi.ui.reader.music
 
 import android.content.Context
 import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
@@ -25,19 +20,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import logcat.LogPriority
 import mihon.data.cache.MusicCache
 import okhttp3.CacheControl
-import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Plays the music of the page being read. A track plays once from the first page of its run, a page with another
- * track switches to it and a page without music stops it.
+ * track crossfades to it and a page without music fades it out.
  *
- * @param onInterrupted called when losing audio focus or unplugging headphones paused the music, which stays paused
+ * @param onInterrupted called when losing audio focus or unplugging headphones muted the music, which stays muted
  * until [setMuted] lifts it.
  */
 @OptIn(UnstableApi::class)
@@ -61,7 +55,7 @@ class ReaderMusic(
         ): ReaderMusic
     }
 
-    private var player: ExoPlayer? = null
+    private var player: CrossfadePlayer? = null
 
     private var preloadManager: DefaultPreloadManager? = null
 
@@ -88,7 +82,9 @@ class ReaderMusic(
 
     private var inBackground = false
 
-    private var cueJob: Job? = null
+    private var settleJob: Job? = null
+
+    private var lastPageChange: TimeMark? = null
 
     /**
      * Follows the reader to [page], playing its music when [enabled]. Returns whether there's music to control.
@@ -100,14 +96,13 @@ class ReaderMusic(
             return false
         }
         val musicUrls = page.chapter.pages.orEmpty().map { it.musicUrl }
-        val newCue = musicCueAt(musicUrls, page.index)
-            ?.let { ChapterCue(page.chapter, it) }
-        if (newCue != cue) {
-            cue = newCue
-            // A track starts only once its page stays, so that flinging past it doesn't sound it
-            startCue(SETTLE_DELAY)
-        }
-        preloadNextTrack(page.chapter, musicUrls, page.index)
+        cue = musicCueAt(musicUrls, page.index)?.let { ChapterCue(page.chapter, it) }
+        // Music starts as soon as a page is read, but changes only once a page stays, so that thumbing through pages
+        // doesn't load or play their tracks
+        val turningQuickly = lastPageChange?.let { it.elapsedNow() < SETTLE_DELAY } == true
+        lastPageChange = TimeSource.Monotonic.markNow()
+        val waitForPageToStay = player?.isPlaying == true || turningQuickly
+        settle(after = if (waitForPageToStay) SETTLE_DELAY else Duration.ZERO)
         return musicUrls.any { it != null }
     }
 
@@ -120,30 +115,28 @@ class ReaderMusic(
     }
 
     /**
-     * Pauses the music while [muted]. Lifting it resumes the track, or starts the one reached in the meantime.
+     * Fades the music out while [muted]. Lifting it resumes the track, or starts the one reached in the meantime.
      */
     fun setMuted(muted: Boolean) {
         if (muted == this.muted) return
         this.muted = muted
         preloadManager?.invalidate()
-        when {
-            muted || cue == playedCue -> updatePlayWhenReady()
-            cueJob?.isActive != true -> startCue(Duration.ZERO)
-        }
+        player?.setMuted(muted)
+        if (!muted && cue != playedCue && settleJob?.isActive != true) settle(after = Duration.ZERO)
     }
 
     fun pause() {
         inBackground = true
-        updatePlayWhenReady()
+        player?.setPaused(true)
     }
 
     fun resume() {
         inBackground = false
-        updatePlayWhenReady()
+        player?.setPaused(false)
     }
 
     fun release() {
-        cueJob?.cancel()
+        settleJob?.cancel()
         player?.release()
         preloadManager?.release()
         player = null
@@ -152,57 +145,66 @@ class ReaderMusic(
     }
 
     /**
-     * Stops at once. The next page starts its track from the start, even if it's the same one.
+     * Stops the music. The next page starts its track from the start, even if it's the same one.
      */
     private fun stop() {
-        cueJob?.cancel()
+        settleJob?.cancel()
         cue = null
         playedCue = null
-        stopTrack()
+        player?.stop()
         preloadUrls = emptySet()
         preloadManager?.invalidate()
     }
 
-    private fun startCue(delay: Duration) {
-        cueJob?.cancel()
-        cueJob = scope.launch {
-            delay(delay)
-            val current = cue
-            when {
-                // Back on the run that is playing before it settled elsewhere
-                current == playedCue -> return@launch
-                current == null || muted -> {
-                    stopTrack()
-                    playedCue = null
-                }
-                else -> playedCue = current.takeIf { play(it) }
-            }
-            // The track the player let go of can load ahead again
-            preloadManager?.invalidate()
+    /**
+     * [after] that long on the same page, loads ahead for it and plays its track.
+     */
+    private fun settle(after: Duration) {
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            delay(after)
+            val settledPage = page ?: return@launch
+            val musicUrls = settledPage.chapter.pages.orEmpty().map { it.musicUrl }
+            preloadNextTrack(settledPage.chapter, musicUrls, settledPage.index)
+            playCue()
         }
     }
 
+    private fun playCue() {
+        val current = cue
+        when {
+            // Back on the run that is playing
+            current == playedCue -> return
+            current == null || muted -> {
+                player?.stop()
+                playedCue = null
+            }
+            else -> playedCue = current.takeIf { play(it) }
+        }
+        // The track the player let go of can load ahead again
+        preloadManager?.invalidate()
+    }
+
     /**
-     * Plays the track of [chapterCue] from its start in place of the current one, returning whether it started. The
-     * current track stops either way.
+     * Crossfades to the track of [chapterCue] from its start, returning whether it started. The current track fades
+     * out either way.
      */
     private fun play(chapterCue: ChapterCue): Boolean {
         val url = chapterCue.cue.url
         val mediaSource = chapterCue.chapter.pageLoader?.music?.getMusicSource(url) ?: streamTrack(url)
         if (mediaSource == null) {
-            stopTrack()
+            player?.stop()
             return false
         }
-        val exoPlayer = player ?: createPlayer().also { player = it }
-        exoPlayer.setMediaSource(mediaSource)
-        exoPlayer.prepare()
-        updatePlayWhenReady()
+        (player ?: createPlayer().also { player = it }).play(mediaSource)
         return true
     }
 
     private fun streamTrack(url: String): MediaSource? {
         val mediaItem = MediaItem.fromUri(url)
-        return preloadManager?.getMediaSource(mediaItem) ?: streamFactory()?.createMediaSource(mediaItem)
+        // The preloaded source is still taken while the same track fades out
+        val preloaded = preloadManager?.getMediaSource(mediaItem)?.takeUnless { player?.isUsing(it) == true }
+        return preloaded ?: streamFactory()?.createMediaSource(mediaItem)
     }
 
     private fun streamFactory(): MediaSource.Factory? = getSource()?.let {
@@ -252,44 +254,12 @@ class ReaderMusic(
         }
     }
 
-    private fun stopTrack() {
-        player?.stop()
-        player?.clearMediaItems()
-    }
-
-    private fun updatePlayWhenReady() {
-        player?.playWhenReady = !muted && !inBackground
-    }
-
-    private fun createPlayer(): ExoPlayer {
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
+    private fun createPlayer(): CrossfadePlayer {
         val preloadManagerBuilder = DefaultPreloadManager.Builder(context, ::targetPreloadStatus)
         preloadManager = preloadManagerBuilder.build()
-        val playerBuilder = ExoPlayer.Builder(context)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
-        return preloadManagerBuilder.buildExoPlayer(playerBuilder)
-            .apply { addListener(PlayerListener()) }
-    }
-
-    private inner class PlayerListener : Player.Listener {
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            // Also gives up audio focus, which an ended track would otherwise keep
-            if (playbackState == Player.STATE_ENDED) player?.stop()
-        }
-
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            val interrupted = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
-            if (!playWhenReady && interrupted) onInterrupted()
-        }
-
-        override fun onPlayerError(error: PlaybackException) {
-            logcat(LogPriority.WARN, error) { "Failed to play music ${playedCue?.cue?.url}" }
+        return CrossfadePlayer(context, scope, preloadManagerBuilder::buildExoPlayer, onInterrupted).also {
+            it.setMuted(muted)
+            it.setPaused(inBackground)
         }
     }
 
@@ -311,7 +281,7 @@ private fun HttpSource.musicDataSourceFactory(): DataSource.Factory =
         // Tracks are megabytes, which would push the source's other responses out of its small HTTP cache
         .setCacheControl(CacheControl.Builder().noStore().build())
 
-private val SETTLE_DELAY = 250.milliseconds
+private val SETTLE_DELAY = 1.seconds
 
 private val PRELOAD_DURATION = 5.seconds
 
