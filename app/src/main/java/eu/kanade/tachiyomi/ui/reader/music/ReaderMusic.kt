@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.data.cache.MusicCache
 import okhttp3.CacheControl
 import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Duration
@@ -47,6 +48,7 @@ class ReaderMusic(
     @Assisted private val canLoadAhead: () -> Boolean,
     @Assisted private val onInterrupted: () -> Unit,
     private val context: Context,
+    private val musicCache: MusicCache,
 ) {
 
     @AssistedFactory
@@ -203,7 +205,7 @@ class ReaderMusic(
     }
 
     private fun streamFactory(): MediaSource.Factory? = getSource()?.let {
-        ProgressiveMediaSource.Factory(it.musicDataSourceFactory())
+        ProgressiveMediaSource.Factory(musicCache.dataSourceFactory(it.musicDataSourceFactory()))
             // Loads in small steps, so that loading ahead stops after a few seconds of a track rather than a MiB
             .setContinueLoadingCheckIntervalBytes(LOAD_STEP_BYTES)
     }
