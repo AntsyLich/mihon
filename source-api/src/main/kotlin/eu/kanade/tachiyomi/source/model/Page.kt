@@ -12,8 +12,26 @@ open class Page(
     val index: Int,
     val url: String = "",
     var imageUrl: String? = null,
-    @Transient var uri: Uri? = null, // Deprecated but can't be deleted due to extensions
+    /**
+     * URL of the music that plays while this page is shown, or `null` for none.
+     *
+     * Consecutive pages with the same URL are one track, played once from its start without looping. A page with
+     * another URL switches to that track. Requested with a GET through the source's client and headers, which may
+     * add a `Range` header.
+     *
+     * @since tachiyomix 1.7
+     */
+    var musicUrl: String? = null,
 ) : ProgressListener {
+
+    @Transient
+    var uri: Uri? = null // Deprecated but can't be deleted due to extensions
+
+    // Called by extensions built against tachiyomix 1.6 and older
+    @Deprecated("Use the constructor without uri", level = DeprecationLevel.HIDDEN)
+    constructor(index: Int, url: String = "", imageUrl: String? = null, uri: Uri? = null) : this(index, url, imageUrl) {
+        this.uri = uri
+    }
 
     val number: Int
         get() = index + 1

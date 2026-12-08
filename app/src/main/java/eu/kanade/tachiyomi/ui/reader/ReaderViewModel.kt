@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.music.ReaderMusic
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -62,6 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -76,6 +78,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -127,6 +130,8 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    private val xml: XML,
+    readerMusicFactory: ReaderMusic.Factory,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -207,6 +212,10 @@ class ReaderViewModel(
     private var pendingProgressSave: Job? = null
 
     private var chapterToDownload: Download? = null
+
+    private val music = readerMusicFactory.create(viewModelScope, ::getSource, ::canLoadAhead) {
+        setMusicMuted(true)
+    }
 
     private var unfilteredChapterList: List<Chapter>? = null
 
@@ -317,12 +326,18 @@ class ReaderViewModel(
             }
             .launchIn(viewModelScope)
 
+        readerPreferences.playMusic.changes()
+            .drop(1)
+            .onEach { setShowMusicToggle(music.onEnabledChanged(it)) }
+            .launchIn(viewModelScope)
+
         if (hasValidArgs) {
             viewModelScope.launch { init() }
         }
     }
 
     override fun onCleared() {
+        music.release()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -360,6 +375,7 @@ class ReaderViewModel(
                     downloadManager,
                     downloadProvider,
                     chapterCache,
+                    xml,
                     appScope,
                     ::canLoadAhead,
                     { it === activeChapter },
@@ -545,6 +561,7 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
+        setShowMusicToggle(music.onPageChanged(page, readerPreferences.playMusic.get()))
         selectedChapter.pageLoader?.onPageSelected(page)
 
         // Save last page read and mark as read if needed
@@ -732,6 +749,21 @@ class ReaderViewModel(
     fun restartReadTimer() {
         chapterReadStartTime = Clock.System.now()
     }
+
+    private fun setShowMusicToggle(show: Boolean) {
+        mutableState.update { it.copy(showMusicToggle = show) }
+    }
+
+    fun toggleMusicMuted() = setMusicMuted(!state.value.musicMuted)
+
+    private fun setMusicMuted(muted: Boolean) {
+        mutableState.update { it.copy(musicMuted = muted) }
+        music.setMuted(muted)
+    }
+
+    fun pauseMusic() = music.pause()
+
+    fun resumeMusic() = music.resume()
 
     /**
      * Saves the chapter last read history on the app scope, so it's written even when the reader is closing.
@@ -1104,6 +1136,8 @@ class ReaderViewModel(
         val currentPage: Int = -1,
         val dialog: Dialog? = null,
         val menuVisible: Boolean = false,
+        val showMusicToggle: Boolean = false,
+        val musicMuted: Boolean = false,
     ) {
         val currentChapter: ReaderChapter?
             get() = viewerChapters?.currChapter

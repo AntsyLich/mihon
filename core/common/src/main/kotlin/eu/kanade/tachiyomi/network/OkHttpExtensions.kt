@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.network
 
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
@@ -116,6 +119,17 @@ suspend fun Call.awaitSuccess(): Response {
         throw HttpException(response.code).apply { stackTrace = callStack }
     }
     return response
+}
+
+/**
+ * Similar to [awaitSuccess], for a response whose body is read after this returns, where cancelling the caller no
+ * longer reaches the call. Cancelling it then fails a read stalled on the connection, which otherwise only ends at the
+ * read timeout.
+ */
+@OptIn(InternalCoroutinesApi::class)
+suspend fun Call.awaitSuccessCancellingBody(): Response {
+    currentCoroutineContext()[Job]?.invokeOnCompletion(onCancelling = true) { if (it != null) cancel() }
+    return awaitSuccess()
 }
 
 fun OkHttpClient.newCachelessCallWithProgress(

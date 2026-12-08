@@ -35,6 +35,7 @@ import kotlin.time.Duration.Companion.hours
 class ChapterCache(
     private val context: Context,
     private val json: Json,
+    private val musicCache: MusicCache,
     @AppCoroutineScope scope: CoroutineScope,
 ) {
 
@@ -54,7 +55,10 @@ class ChapterCache(
         }
     }
 
-    suspend fun readableSize(): String = Formatter.formatFileSize(context, pageLists.totalSize() + images.totalSize())
+    suspend fun readableSize(): String {
+        val size = pageLists.totalSize() + images.totalSize() + musicCache.size()
+        return Formatter.formatFileSize(context, size)
+    }
 
     suspend fun getPageList(chapter: Chapter): List<Page>? {
         val input = pageLists.open(chapter.key) ?: return null
@@ -121,7 +125,7 @@ class ChapterCache(
      * Removes everything, returning how many entries there were.
      */
     @IgnorableReturnValue
-    suspend fun clear(): Int = pageLists.clear() + images.clear()
+    suspend fun clear(): Int = pageLists.clear() + images.clear() + musicCache.clear()
 
     private val Chapter.key: String
         get() = "$mangaId$url"

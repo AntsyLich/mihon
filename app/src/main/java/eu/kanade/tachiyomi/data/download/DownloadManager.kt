@@ -165,13 +165,14 @@ class DownloadManager(
      * @param source the source of the chapter.
      * @param manga the manga of the chapter.
      * @param chapter the downloaded chapter.
+     * @param trackFiles the files of the chapter's music, which aren't pages.
      * @return the list of pages from the chapter.
      */
-    suspend fun buildPageList(source: Source, manga: Manga, chapter: Chapter): List<Page> {
+    suspend fun buildPageList(source: Source, manga: Manga, chapter: Chapter, trackFiles: Set<String>): List<Page> {
         val chapterDir = provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.title, source)
         val files = withContext(Dispatchers.IO) {
             chapterDir?.listFiles().orEmpty()
-                .filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
+                .filter { it.isFile && it.name !in trackFiles && ImageUtil.isImage(it.name) { it.openInputStream() } }
         }
 
         if (files.isEmpty()) {
@@ -180,7 +181,10 @@ class DownloadManager(
 
         return files.sortedBy { it.name }
             .mapIndexed { i, file ->
-                Page(i, uri = file.uri).apply { status = Page.State.Ready }
+                Page(i).apply {
+                    uri = file.uri
+                    status = Page.State.Ready
+                }
             }
     }
 

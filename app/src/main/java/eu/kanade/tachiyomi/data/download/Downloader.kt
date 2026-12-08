@@ -28,6 +28,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -86,6 +87,7 @@ class Downloader(
     private val chapterCache: ChapterCache,
     private val downloadPreferences: DownloadPreferences,
     private val xml: XML,
+    private val musicDownloader: MusicDownloader,
     private val getCategories: GetCategories,
     private val getTracks: GetTracks,
     private val store: DownloadStore,
@@ -447,6 +449,8 @@ class Downloader(
         val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
 
         try {
+            musicDownloader.deleteEarlierTracks(tmpDir)
+
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
@@ -456,7 +460,9 @@ class Downloader(
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
                 }
                 // Don't trust index from source
-                val reIndexedPages = pages.mapIndexed { index, page -> Page(index, page.url, page.imageUrl, page.uri) }
+                val reIndexedPages = pages.mapIndexed { index, page ->
+                    Page(index, page.url, page.imageUrl, page.musicUrl)
+                }
                 download.pages = reIndexedPages
                 reIndexedPages
             }
@@ -493,12 +499,15 @@ class Downloader(
                 return
             }
 
+            val music = musicDownloader.comicInfoMusic(pageList)
             createComicInfoFile(
                 tmpDir,
                 download.manga,
                 download.chapter,
                 download.source,
+                music,
             )
+            musicDownloader.download(music, download.source, tmpDir)
 
             // Only rename the directory if it's downloaded
             if (downloadPreferences.saveChaptersAsCBZ.get()) {
@@ -598,15 +607,7 @@ class Downloader(
             }
             emit(file)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
-                if (attempt < 3) {
-                    delay((2L shl attempt.toInt()).seconds)
-                    true
-                } else {
-                    false
-                }
-            }
+            .retryDownload()
             .first()
     }
 
@@ -715,6 +716,7 @@ class Downloader(
         manga: Manga,
         chapter: Chapter,
         source: HttpSource,
+        music: ComicInfo.Music?,
     ) {
         val categories = getCategories.await(manga.id).map { it.name.trim() }.takeUnless { it.isEmpty() }
         val urls = getTracks.await(manga.id)
@@ -731,6 +733,7 @@ class Downloader(
             categories,
             source.name,
         )
+            .copy(music = music)
 
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()
@@ -854,6 +857,18 @@ class Downloader(
         const val WARNING_NOTIF_TIMEOUT_MS = 30_000L
         const val CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 15
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
+    }
+}
+
+/**
+ * Retries 3 times, waiting 2, 4 and 8 seconds between attempts.
+ */
+internal fun <T> Flow<T>.retryDownload(): Flow<T> = retryWhen { _, attempt ->
+    if (attempt < 3) {
+        delay((2L shl attempt.toInt()).seconds)
+        true
+    } else {
+        false
     }
 }
 

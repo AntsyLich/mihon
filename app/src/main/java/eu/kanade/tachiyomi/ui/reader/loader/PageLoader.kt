@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.loader
 
 import androidx.annotation.CallSuper
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.music.SavedMusic
 
 /**
  * A loader used to load pages into the reader. Any open resources must be cleaned up when the
@@ -39,6 +40,11 @@ abstract class PageLoader {
      * Called when [page] becomes the one being read, so loading can prioritise it.
      */
     open fun onPageSelected(page: ReaderPage) {}
+
+    /**
+     * The music saved with the chapter, or null when its tracks stream from the source.
+     */
+    open val music: SavedMusic? = null
 
     /**
      * Recycles this loader. Implementations must override this method to clean up any active

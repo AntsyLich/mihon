@@ -2,11 +2,21 @@ package tachiyomi.core.metadata.comicinfo
 
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.serialization.Serializable
+import nl.adaptivity.xmlutil.core.AndroidXmlReader
+import nl.adaptivity.xmlutil.serialization.XML
 import nl.adaptivity.xmlutil.serialization.XmlElement
 import nl.adaptivity.xmlutil.serialization.XmlSerialName
 import nl.adaptivity.xmlutil.serialization.XmlValue
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
 
 const val COMIC_INFO_FILE = "ComicInfo.xml"
+
+fun XML.parseComicInfo(stream: InputStream): ComicInfo {
+    return AndroidXmlReader(stream, StandardCharsets.UTF_8.name()).use {
+        decodeFromReader<ComicInfo>(it)
+    }
+}
 
 fun SManga.getComicInfo() = ComicInfo(
     series = ComicInfo.Series(title),
@@ -34,6 +44,7 @@ fun SManga.getComicInfo() = ComicInfo(
     day = null,
     categories = null,
     source = null,
+    music = null,
 )
 
 fun SManga.copyFromComicInfo(comicInfo: ComicInfo) {
@@ -112,6 +123,7 @@ data class ComicInfo(
     val publishingStatus: PublishingStatusTachiyomi?,
     val categories: CategoriesTachiyomi?,
     val source: SourceMihon?,
+    val music: Music?,
 ) {
     @XmlElement(false)
     @XmlSerialName("xmlns:xsd", "", "")
@@ -214,6 +226,27 @@ data class ComicInfo(
     @Serializable
     @XmlSerialName("SourceMihon", "http://www.w3.org/2001/XMLSchema", "mh")
     data class SourceMihon(@XmlValue(true) val value: String = "")
+
+    @Serializable
+    @XmlSerialName("Music", "http://www.w3.org/2001/XMLSchema", "mh")
+    data class Music(val tracks: List<Track> = emptyList())
+
+    // Only text attributes, so that a malformed value can't fail reading the rest of the file
+    @Serializable
+    @XmlSerialName("Track", "http://www.w3.org/2001/XMLSchema", "mh")
+    data class Track(
+        @XmlElement(false)
+        @XmlSerialName("Url", "", "")
+        val url: String? = null,
+        // The track's file inside the chapter, when it was saved with it
+        @XmlElement(false)
+        @XmlSerialName("File", "", "")
+        val file: String? = null,
+        // The 0-based indexes of the pages it plays on, separated by commas
+        @XmlElement(false)
+        @XmlSerialName("Pages", "", "")
+        val pages: String? = null,
+    )
 }
 
 enum class ComicInfoPublishingStatus(

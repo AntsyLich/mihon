@@ -184,6 +184,10 @@ data object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.alwaysShowChapterTransition,
                     title = stringResource(MR.strings.pref_always_show_chapter_transition),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.playMusic,
+                    title = stringResource(MR.strings.pref_play_music),
+                ),
             ),
         )
     }

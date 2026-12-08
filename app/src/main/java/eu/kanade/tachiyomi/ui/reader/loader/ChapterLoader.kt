@@ -7,12 +7,14 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.music.SavedMusic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
 import mihon.data.cache.ChapterCache
+import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -29,6 +31,7 @@ class ChapterLoader(
     private val downloadManager: DownloadManager,
     private val downloadProvider: DownloadProvider,
     private val chapterCache: ChapterCache,
+    private val xml: XML,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
     private val isBeingRead: (ReaderChapter) -> Boolean,
@@ -100,11 +103,20 @@ class ChapterLoader(
                 source,
                 downloadManager,
                 downloadProvider,
+                xml,
             )
             source is LocalSource -> source.getFormat(chapter.chapter.toSChapter()).let { format ->
+                val hasMusic = dbChapter.hasMusic
                 when (format) {
-                    is Format.Directory -> DirectoryPageLoader(format.file)
-                    is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
+                    is Format.Directory -> {
+                        val music = if (hasMusic) SavedMusic.fromDirectory(context, xml, format.file) else null
+                        DirectoryPageLoader(format.file, music)
+                    }
+                    is Format.Archive -> {
+                        val reader = format.file.archiveReader(context)
+                        val music = if (hasMusic) SavedMusic.fromArchive(context, xml, format.file, reader) else null
+                        ArchivePageLoader(reader, music)
+                    }
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }
