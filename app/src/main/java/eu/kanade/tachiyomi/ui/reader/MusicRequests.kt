@@ -12,7 +12,6 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MediaSourceEventListener
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -24,12 +23,10 @@ import java.io.IOException
 // Never requested, as only the request the source builds has the track's url
 private const val STAND_IN_URL = "https://music.invalid/"
 
-/** The track of [page], whose media id is the same on every page that plays it. */
-fun musicItem(page: ReaderPage): MediaItem {
-    // Downloaded archives name their tracks the same in every chapter
-    val mediaId = if (page.musicStream != null) "${page.chapter.chapter.id}/${page.musicKey}" else page.musicKey!!
-    return MediaItem.Builder().setMediaId(mediaId).setUri(STAND_IN_URL).build()
-}
+fun musicItem(page: Page): MediaItem = MediaItem.Builder()
+    .setMediaId(page.musicKey!!)
+    .setUri(STAND_IN_URL)
+    .build()
 
 @OptIn(UnstableApi::class)
 fun HttpSource.musicDataSourceFactory(page: Page): DataSource.Factory =

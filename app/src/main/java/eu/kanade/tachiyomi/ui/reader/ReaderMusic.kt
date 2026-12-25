@@ -179,7 +179,7 @@ class ReaderMusic(
         }
         val manager = preloadManager ?: return
         // The track about to play keeps what was loaded ahead. One that is playing would wait for itself to load.
-        val startingKey = cue?.cue?.key?.takeUnless { player?.isUsing(musicItem(page).mediaId) == true }
+        val startingKey = cue?.cue?.key?.takeUnless { player?.isUsing(it) == true }
         val wantedKeys = setOfNotNull(startingKey, nextMusicKey(page.chapter.musicKeys, page.index))
         val keys = if (wantedKeys.isNotEmpty() && canLoadAhead()) wantedKeys else emptySet()
         if (keys == preloadKeys) return

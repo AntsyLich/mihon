@@ -61,6 +61,8 @@ import okhttp3.Response
 import okio.buffer
 import okio.source
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.storage.extension
+import tachiyomi.core.common.storage.nameWithoutExtension
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
@@ -502,13 +504,14 @@ class Downloader(
                 return
             }
 
-            downloadMusic(pageList, download.source, tmpDir)
+            val music = downloadMusic(pageList, download.source, tmpDir)
 
             createComicInfoFile(
                 tmpDir,
                 download.manga,
                 download.chapter,
                 download.source,
+                music,
             )
 
             // Only rename the directory if it's downloaded
@@ -678,7 +681,7 @@ class Downloader(
             val fileName = it.name.orEmpty()
             when {
                 fileName in listOf(COMIC_INFO_FILE, NOMEDIA_FILE) -> false
-                DownloadedMusic.isMusicFile(fileName) -> false
+                fileName.startsWith(TRACK_PREFIX) -> false
                 fileName.endsWith(".tmp") -> false
                 // Only count the first split page and not the others
                 fileName.contains("__") && !fileName.endsWith("__001.jpg") -> false
@@ -700,43 +703,41 @@ class Downloader(
                 fileName.startsWith("${pagePrefix}__001.")
             )
 
-    private suspend fun downloadMusic(pages: List<Page>, source: HttpSource, tmpDir: UniFile) {
-        val ranges = DownloadedMusic.trackRanges(pages)
-        if (ranges.isEmpty() || tmpDir.findFile(DownloadedMusic.FILE) != null) return
+    private suspend fun downloadMusic(pages: List<Page>, source: HttpSource, tmpDir: UniFile): ComicInfo.Music? {
+        val pagesByTrack = pages.withIndex().filter { (_, page) -> page.musicKey != null }
+            .groupBy { (_, page) -> page.musicKey }
+        if (pagesByTrack.isEmpty()) return null
         val tracks = withContext(Dispatchers.IO) {
-            ranges.mapIndexedNotNull { i, (firstPage, range) ->
-                downloadTrack(source, firstPage, range, tmpDir, "music_%02d".format(i + 1))
+            pagesByTrack.values.mapIndexed { i, trackPages ->
+                val firstPage = trackPages.first().value
+                ComicInfo.Track(
+                    key = firstPage.musicKey,
+                    file = downloadTrack(source, firstPage, tmpDir, "$TRACK_PREFIX%02d".format(Locale.ENGLISH, i + 1)),
+                    pages = trackPages.joinToString(",") { (index, _) -> index.toString() },
+                )
             }
         }
-        if (tracks.isEmpty()) return
-        tmpDir.createFile(DownloadedMusic.FILE)!!.openOutputStream().use {
-            it.write(DownloadedMusic.encode(DownloadedMusic(tracks)).toByteArray())
-        }
+        return ComicInfo.Music(tracks)
     }
 
-    /** Saves one track, or skips it when it fails so the chapter's pages still count as downloaded. */
-    private suspend fun downloadTrack(
-        source: HttpSource,
-        firstPage: Page,
-        range: IntRange,
-        tmpDir: UniFile,
-        name: String,
-    ): DownloadedMusic.Track? {
+    /** Saves the track of [page], or skips it when it fails so the chapter's pages still count as downloaded. */
+    private suspend fun downloadTrack(source: HttpSource, page: Page, tmpDir: UniFile, name: String): String? {
         return try {
+            val savedFile = tmpDir.listFiles()?.firstOrNull { it.nameWithoutExtension == name && it.extension != "tmp" }
+            if (savedFile != null) return savedFile.name
+
             tmpDir.findFile("$name.tmp")?.delete()
             val file = tmpDir.createFile("$name.tmp")!!
-            val track = musicCache.openTrack(source, firstPage)?.source()?.buffer()
-                ?: source.client.newCall(source.getMusicRequest(firstPage)).awaitSuccess().body.source()
+            val track = musicCache.openTrack(source, page)?.source()?.buffer()
+                ?: source.client.newCall(source.getMusicRequest(page)).awaitSuccess().body.source()
             track.saveTo(file.openOutputStream())
-            val savedName = "$name.${getTrackExtension(file)}"
-            tmpDir.findFile(savedName)?.delete()
-            check(file.renameTo(savedName))
+            check(file.renameTo("$name.${getTrackExtension(file)}"))
             // The storage provider may change the extension to match the file's type
-            DownloadedMusic.Track(file.name!!, range.first, range.last + 1)
+            file.name
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to download music for pages $range" }
+            logcat(LogPriority.ERROR, e) { "Failed to download music ${page.musicKey}" }
             tmpDir.findFile("$name.tmp")?.delete()
             null
         }
@@ -781,6 +782,7 @@ class Downloader(
         manga: Manga,
         chapter: Chapter,
         source: HttpSource,
+        music: ComicInfo.Music?,
     ) {
         val categories = getCategories.await(manga.id).map { it.name.trim() }.takeUnless { it.isEmpty() }
         val urls = getTracks.await(manga.id)
@@ -796,7 +798,7 @@ class Downloader(
             urls,
             categories,
             source.name,
-        )
+        ).copy(music = music)
 
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()
@@ -922,6 +924,8 @@ class Downloader(
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
 }
+
+private const val TRACK_PREFIX = "music_"
 
 // Arbitrary minimum required space to start a download: 200 MB
 private const val MIN_DISK_SPACE = 200L * 1024 * 1024
