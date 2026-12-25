@@ -208,6 +208,8 @@ class ReaderViewModel(
 
     private var chapterToDownload: Download? = null
 
+    val music = ReaderMusic(context, viewModelScope, ::canLoadAhead)
+
     private var unfilteredChapterList: List<Chapter>? = null
 
     private suspend fun getUnfilteredChapterList(): List<Chapter> {
@@ -329,12 +331,17 @@ class ReaderViewModel(
             }
             .launchIn(viewModelScope)
 
+        readerPreferences.playMusic.changes()
+            .onEach(music::setEnabled)
+            .launchIn(viewModelScope)
+
         if (hasValidArgs) {
             viewModelScope.launch { init() }
         }
     }
 
     override fun onCleared() {
+        music.release()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -500,6 +507,13 @@ class ReaderViewModel(
      */
     private fun canLoadAhead(): Boolean =
         !readerPreferences.loadAheadOnlyOverWifi.get() || context.activeNetworkState().isWifi
+
+    fun togglePlayMusic() {
+        val enabled = !music.enabled.value
+        readerPreferences.playMusic.set(enabled)
+        // The setting is still on when the music turned off by itself, so setting it may change nothing
+        music.setEnabled(enabled)
+    }
 
     /**
      * Called when the viewers decide it's a good time to preload a [chapter] and improve the UX so
