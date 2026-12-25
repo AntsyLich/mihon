@@ -54,7 +54,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
   - Show the entry's own language in the library language badge ([@AntsyLich](https://github.com/AntsyLich))
   - Add an "Auto" reading mode that follows the source ([@AntsyLich](https://github.com/AntsyLich))
   - Keep ratings, other titles and chapter notes in ComicInfo.xml ([@AntsyLich](https://github.com/AntsyLich))
-  - Play chapter music while reading, crossfading between tracks, also when downloaded, with a setting to turn it off ([@AntsyLich](https://github.com/AntsyLich), [@hazptr](https://github.com/hazptr))
+  - Play chapter music while reading, crossfading between tracks, also when downloaded or in local source, with a setting to turn it off ([@AntsyLich](https://github.com/AntsyLich), [@hazptr](https://github.com/hazptr))
   - Show content ratings on Browse and search covers, turned on in Settings → Browse, and an entry's language when it differs from its source ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Changed

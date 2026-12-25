@@ -106,8 +106,15 @@ class ChapterLoader(
             )
             source is LocalSource -> source.getFormat(chapter.chapter.toSChapter()).let { format ->
                 when (format) {
-                    is Format.Directory -> DirectoryPageLoader(format.file)
-                    is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
+                    is Format.Directory -> {
+                        val music = SavedMusic.fromDirectory(xml, format.file)
+                        DirectoryPageLoader(format.file, music)
+                    }
+                    is Format.Archive -> {
+                        val reader = format.file.archiveReader(context)
+                        val music = SavedMusic.fromArchive(context, xml, format.file, reader)
+                        ArchivePageLoader(reader, music)
+                    }
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }

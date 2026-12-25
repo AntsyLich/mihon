@@ -266,6 +266,7 @@ class LocalSource(
         comicInfo.languageISO?.value?.trim()?.takeIf { it.isNotEmpty() }?.let { chapter.language = it }
         comicInfo.translator?.let { chapter.scanlators = it.toScanlators() }
         comicInfo.note?.value?.trim()?.takeIf { it.isNotEmpty() }?.let { chapter.note = it }
+        chapter.hasMusic = comicInfo.music != null
 
         // only bother with partial dates if the year is not null, abandon date parsing otherwise
         val year = comicInfo.year?.value?.takeIf { it > 0 }?.toString()?.padStart(4, '0') ?: return
