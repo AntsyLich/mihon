@@ -908,8 +908,13 @@ class ReaderActivity : BaseActivity() {
      * Called from the viewer whenever a [page] is marked as active. It updates the values of the
      * bottom menu and delegates the change to the presenter.
      */
-    fun onPageSelected(page: ReaderPage) {
+    fun onPageSelected(page: ReaderPage, selectMusic: Boolean = true) {
         viewModel.onPageSelected(page)
+        if (selectMusic) onMusicPageSelected(page)
+    }
+
+    /** Called from the viewer when the music of [page] is to play, for viewers that select it apart from the page. */
+    fun onMusicPageSelected(page: ReaderPage) {
         viewModel.music.onPageSelected(viewModel.state.value.source as? HttpSource, page)
     }
 
