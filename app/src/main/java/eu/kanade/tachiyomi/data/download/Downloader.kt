@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.webkit.MimeTypeMap
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
@@ -54,8 +55,11 @@ import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import mihon.data.cache.MusicCache
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.Response
+import okio.buffer
+import okio.source
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -86,6 +90,7 @@ class Downloader(
     private val cache: DownloadCache,
     private val sourceManager: SourceManager,
     private val chapterCache: ChapterCache,
+    private val musicCache: MusicCache,
     private val downloadPreferences: DownloadPreferences,
     private val xml: XML,
     private val getCategories: GetCategories,
@@ -718,22 +723,35 @@ class Downloader(
         name: String,
     ): DownloadedMusic.Track? {
         return try {
-            val request = source.getMusicRequest(firstPage)
-            val response = source.client.newCall(request).awaitSuccess()
-            val mimeType = response.body.contentType()?.let { "${it.type}/${it.subtype}" }
-            val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "audio"
-            val requestedName = "$name.$extension"
-            tmpDir.findFile(requestedName)?.delete()
-            val file = tmpDir.createFile(requestedName)!!
-            response.body.source().saveTo(file.openOutputStream())
+            tmpDir.findFile("$name.tmp")?.delete()
+            val file = tmpDir.createFile("$name.tmp")!!
+            val track = musicCache.openTrack(source, firstPage)?.source()?.buffer()
+                ?: source.client.newCall(source.getMusicRequest(firstPage)).awaitSuccess().body.source()
+            track.saveTo(file.openOutputStream())
+            val savedName = "$name.${getTrackExtension(file)}"
+            tmpDir.findFile(savedName)?.delete()
+            check(file.renameTo(savedName))
             // The storage provider may change the extension to match the file's type
             DownloadedMusic.Track(file.name!!, range.first, range.last + 1)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to download music for pages $range" }
+            tmpDir.findFile("$name.tmp")?.delete()
             null
         }
+    }
+
+    /** Returns the extension for the type of the track in [file], failing when it isn't one, such as an error page. */
+    private fun getTrackExtension(file: UniFile): String {
+        val retriever = MediaMetadataRetriever()
+        val mimeType = try {
+            retriever.setDataSource(context, file.uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+        } finally {
+            retriever.release()
+        }
+        return MimeTypeMap.getSingleton().getExtensionFromMimeType(checkNotNull(mimeType)) ?: "audio"
     }
 
     /**

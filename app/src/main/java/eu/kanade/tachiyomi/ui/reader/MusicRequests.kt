@@ -2,9 +2,14 @@ package eu.kanade.tachiyomi.ui.reader
 
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MediaSourceEventListener
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -45,6 +50,22 @@ internal fun HttpSource.musicCallFactory(page: Page): Call.Factory {
                 .build()
             cachelessClient.newCall(musicRequest.newBuilder().headers(headers).build())
         }
+    }
+}
+
+/** Tells when a response turns out not to be a track, such as an error page sent as a success. */
+@OptIn(UnstableApi::class)
+internal class ParseErrorListener(private val onParseError: () -> Unit) : MediaSourceEventListener {
+
+    override fun onLoadError(
+        windowIndex: Int,
+        mediaPeriodId: MediaSource.MediaPeriodId?,
+        loadEventInfo: LoadEventInfo,
+        mediaLoadData: MediaLoadData,
+        error: IOException,
+        wasCanceled: Boolean,
+    ) {
+        if (error is ParserException) onParseError()
     }
 }
 

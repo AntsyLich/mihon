@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import androidx.media3.common.ParserException
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
@@ -108,6 +109,18 @@ class MusicRequestsTest {
         call.cancel()
 
         result.get().exceptionOrNull().shouldBeInstanceOf<IOException>()
+    }
+
+    @Test
+    fun `only a response that can't be parsed is a parse error`() {
+        var parseErrors = 0
+        val listener = ParseErrorListener { parseErrors++ }
+        fun fail(error: IOException) = listener.onLoadError(0, null, mockk(), mockk(), error, true)
+
+        fail(IOException("timeout"))
+        parseErrors shouldBe 0
+        fail(ParserException.createForUnsupportedContainerFeature("not a track"))
+        parseErrors shouldBe 1
     }
 
     private fun sourceOf(

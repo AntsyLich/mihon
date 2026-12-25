@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.reader
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -17,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import mihon.data.cache.MusicCache
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -30,6 +33,7 @@ import kotlin.time.TimeSource
 class ReaderMusic(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val musicCache: MusicCache,
     private val canLoadAhead: () -> Boolean,
 ) {
 
@@ -156,10 +160,14 @@ class ReaderMusic(
     }
 
     private fun createStreamedSource(source: HttpSource, page: ReaderPage): MediaSource {
-        return ProgressiveMediaSource.Factory(source.musicDataSourceFactory(page))
+        val dataSourceFactory = musicCache.dataSourceFactory(source, page, source.musicDataSourceFactory(page))
+        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
             // Loads in small steps, so that loading ahead stops after a few seconds of a track rather than a MiB
             .setContinueLoadingCheckIntervalBytes(LOAD_STEP_BYTES)
             .createMediaSource(musicItem(page))
+        val listener = ParseErrorListener { scope.launch { musicCache.remove(source, page) } }
+        mediaSource.addEventListener(Handler(Looper.getMainLooper()), listener)
+        return mediaSource
     }
 
     private fun preloadNextTrack(page: ReaderPage) {
