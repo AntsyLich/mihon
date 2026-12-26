@@ -164,22 +164,17 @@ class DownloadManager(
     }
 
     /**
-     * Returns the page images of a downloaded chapter, in reading order, with the music each one plays.
+     * Returns the page images of a downloaded chapter, in reading order.
      *
      * @param source the source of the chapter.
      * @param manga the manga of the chapter.
      * @param chapter the downloaded chapter.
      */
-    suspend fun getPageFiles(source: Source, manga: Manga, chapter: Chapter): List<PageFile> {
+    suspend fun getPageFiles(source: Source, manga: Manga, chapter: Chapter): List<UniFile> {
         val chapterDir = provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.title, source)
-        val allFiles = withContext(Dispatchers.IO) { chapterDir?.listFiles().orEmpty().toList() }
         val files = withContext(Dispatchers.IO) {
-            allFiles.filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
-        }
-        val music = withContext(Dispatchers.IO) {
-            allFiles.firstOrNull { it.name == DownloadedMusic.FILE }
-                ?.openInputStream()
-                ?.use { DownloadedMusic.decode(it.readBytes().decodeToString()) }
+            chapterDir?.listFiles().orEmpty()
+                .filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
         }
 
         if (files.isEmpty()) {
@@ -187,10 +182,6 @@ class DownloadManager(
         }
 
         return files.sortedBy { it.name }
-            .mapIndexed { i, file ->
-                val musicFile = music?.fileFor(i)?.let { name -> allFiles.firstOrNull { it.name == name } }
-                PageFile(image = file, music = musicFile)
-            }
     }
 
     /**
@@ -492,6 +483,4 @@ class DownloadManager(
                     .asFlow(),
             )
         }
-
-    class PageFile(val image: UniFile, val music: UniFile?)
 }

@@ -17,7 +17,7 @@ open class ReaderPage(
 
     open lateinit var chapter: ReaderChapter
 
-    /** Opens the music of a page read from an archive, which the player can't reach by [musicKey]. */
+    /** Opens the music saved with the chapter, which isn't requested by [musicKey] then. */
     var musicStream: (() -> InputStream)? = null
 
     /** Set by a viewer before the download; filled during [Page.State.DownloadImage]. */

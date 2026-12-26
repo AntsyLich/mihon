@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import mihon.core.archive.archiveReader
+import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.domain.manga.model.Manga
 
 /**
@@ -21,6 +22,7 @@ internal class DownloadPageLoader(
     private val source: Source,
     private val downloadManager: DownloadManager,
     private val downloadProvider: DownloadProvider,
+    private val xml: XML,
 ) : PageLoader() {
 
     private var archivePageLoader: ArchivePageLoader? = null
@@ -39,7 +41,7 @@ internal class DownloadPageLoader(
         return if (chapterPath?.isFile == true) {
             getPagesFromArchive(chapterPath)
         } else {
-            getPagesFromDirectory()
+            getPagesFromDirectory(chapterPath)
         }
     }
 
@@ -49,17 +51,22 @@ internal class DownloadPageLoader(
     }
 
     private suspend fun getPagesFromArchive(file: UniFile): List<ReaderPage> {
-        val loader = ArchivePageLoader(file.archiveReader(context)).also { archivePageLoader = it }
+        val reader = file.archiveReader(context)
+        val music = SavedMusic.fromArchive(context, xml, file, reader)
+        val loader = ArchivePageLoader(reader, music).also { archivePageLoader = it }
         return loader.getPages()
     }
 
-    private suspend fun getPagesFromDirectory(): List<ReaderPage> {
-        val files = downloadManager.getPageFiles(source, manga, chapter.chapter)
-        return files.mapIndexed { index, file ->
-            ReaderPage(index, musicKey = file.music?.uri?.toString()) { file.image.openInputStream() }.apply {
-                status = Page.State.Ready
+    private suspend fun getPagesFromDirectory(directory: UniFile?): List<ReaderPage> {
+        val music = directory?.let { SavedMusic.fromDirectory(xml, it) }
+        return downloadManager.getPageFiles(source, manga, chapter.chapter)
+            .filterNot { music?.isTrack(it.name) == true }
+            .mapIndexed { index, file ->
+                ReaderPage(index) { file.openInputStream() }.apply {
+                    status = Page.State.Ready
+                }
             }
-        }
+            .also { music?.addTo(it) }
     }
 
     override suspend fun loadPage(page: ReaderPage) {

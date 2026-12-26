@@ -1857,10 +1857,12 @@ open class WebGpuViewer(
         this.viewerChapters = chapters
 
         // Only when nothing shows yet - re-setting chapters must not move the page.
-        val page = currentPage ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+        val shown = currentPage
+        val page = shown ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
         val anchor = getSpreadAnchor(page)
         currentPage = anchor
-        progressPage(anchor)?.let { activity.onPageSelected(it.page) }
+        // The long strip selects by what is read through, and the page at its top can be one of the chapter before
+        if (shown == null || !isContinuous) progressPage(anchor)?.let { activity.onPageSelected(it.page) }
         preloadPages(anchor)
 
         viewerState.apply {
